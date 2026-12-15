@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DW몰 - 윤리적 소비 통합 필터 시뮬레이션</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard 폰트 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-size: 16px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 윤리적 소비 통합 필터 강조 박스 */
+    .ethical-filter-box {
+      background: linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%);
+      border: 2px solid #0074e9;
+      box-shadow: 0 10px 28px -8px rgba(0, 116, 233, 0.16);
+    }
+
+    /* 필터 ON 시 상품 카드 공개 애니메이션 */
+    @keyframes revealPop {
+      0% { opacity: 0.55; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .ethical-revealed {
+      animation: revealPop 0.28s ease-out forwards;
+    }
+
+    /* 윤리적 소비 완료 축하 배너 */
+    .celebration-banner {
+      background: linear-gradient(135deg, #059669 0%, #10b981 55%, #f59e0b 100%);
+    }
+
+    /* 결제 카드 선택 강조 */
+    .card-selected {
+      border-color: #0074e9;
+      background-color: #f0f7ff;
+      box-shadow: 0 0 0 2px rgba(0, 116, 233, 0.18);
+    }
+
+    /* 토스트 알림 애니메이션 */
+    @keyframes fadeSlideDown {
+      0% { opacity: 0; transform: translate(-50%, -14px); }
+      100% { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-show {
+      animation: fadeSlideDown 0.25s ease-out forwards;
+    }
+
+    /* 카드 승인 스피너 */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      animation: spin 0.75s linear infinite;
+    }
+  </style>
+</head>
+<body class="pb-36">
+
+  <!-- 폭죽(컨페티) 효과용 캔버스 -->
+  <canvas id="confettiCanvas" class="fixed inset-0 z-[60] pointer-events-none hidden"></canvas>
+
+  <!-- 상단 토스트 알림 (alert 대체) -->
+  <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-base font-bold px-6 py-3.5 rounded-full shadow-xl whitespace-nowrap toast-show">
+    알림
+  </div>
+
+  <!-- 1. 상단 헤더 (DW몰 로고 + 검색창 + 장바구니 버튼) -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- 로고 -->
+      <button onclick="resetAllFilters()" class="flex items-baseline gap-1.5 focus:outline-none text-left shrink-0" aria-label="DW몰 홈">
+        <span class="flex items-center">
+          <span class="text-2xl sm:text-3xl font-black tracking-tight" style="color:#0074E9;">DW</span>
+          <span class="text-2xl sm:text-3xl font-black tracking-tight" style="color:#E52528;">몰</span>
+        </span>
+      </button>
+
+      <!-- 간단한 검색창 -->
+      <div class="order-3 sm:order-2 w-full sm:flex-1 sm:max-w-md relative">
+        <input
+          id="searchInput"
+          type="text"
+          oninput="handleSearchInput(this.value)"
+          placeholder="화장품, 스낵 상품명 검색..."
+          class="w-full pl-4 pr-11 py-2.5 rounded-full border-2 border-slate-200 focus:border-[#0074E9] focus:outline-none text-base font-medium bg-slate-50 focus:bg-white transition"
+        />
+        <button
+          id="clearSearchBtn"
+          onclick="clearSearch()"
+          class="hidden absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-lg font-bold"
+          aria-label="검색어 지우기"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- 장바구니 버튼 -->
+      <button
+        onclick="openCartModal()"
+        class="order-2 sm:order-3 flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-900 px-4 py-2.5 rounded-full font-extrabold text-base transition shrink-0"
+      >
+        <span>🛒 장바구니</span>
+        <span id="headerCartCount" class="bg-[#0074E9] text-white text-sm font-black min-w-[26px] h-[26px] px-1.5 rounded-full flex items-center justify-center">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+    <!-- 2. 미션 바 (예산 15,000원) -->
+    <section class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">
+          🎯 미션: 예산 <span class="text-[#0074E9]">15,000원</span>으로 화장품·스낵 장보기
+        </h1>
+        <div class="flex items-baseline gap-2">
+          <span class="text-sm sm:text-base font-semibold text-slate-500">남은 예산</span>
+          <span id="remainingBudget" class="text-xl sm:text-2xl font-black text-[#0074E9]">15,000원</span>
+        </div>
+      </div>
+
+      <div class="mt-3.5 w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
+        <div id="budgetBar" class="bg-[#0074E9] h-3.5 rounded-full transition-all duration-300" style="width: 0%;"></div>
+      </div>
+
+      <p id="missionWarning" class="hidden mt-3 text-sm sm:text-base font-extrabold text-red-600">
+        ⚠️ 예산 15,000원을 초과했어요! 장바구니에서 수량을 조절해 주세요.
+      </p>
+    </section>
+
+    <!-- 3. 윤리적 소비 통합 필터 패널 -->
+    <section class="ethical-filter-box rounded-3xl p-5 sm:p-6 space-y-4">
+      <div class="space-y-1">
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900">
+          ✨ 윤리적 소비 통합 필터 — 숨겨진 착한 제품을 찾아보세요!
+        </h2>
+      </div>
+
+      <!-- 대형 토글 버튼 4종 (전체 상품 + 3가지 윤리 필터) -->
+      <div class="flex flex-wrap gap-2.5" role="group" aria-label="윤리적 소비 필터">
+        <button
+          id="btn-filter-all"
+          onclick="clearEthicalFilters()"
+          class="px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-sm border-2 bg-slate-900 text-white border-slate-900"
+        >
+          전체 상품
+        </button>
+        <button
+          id="btn-filter-cruelty_free"
+          onclick="toggleEthicalFilter('cruelty_free')"
+          class="px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-sm border-2 bg-white text-slate-800 border-slate-200 hover:border-emerald-500"
+        >
+          🐰 동물실험 안 함
+        </button>
+        <button
+          id="btn-filter-fair_trade"
+          onclick="toggleEthicalFilter('fair_trade')"
+          class="px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-sm border-2 bg-white text-slate-800 border-slate-200 hover:border-emerald-500"
+        >
+          🤝 공정무역
+        </button>
+        <button
+          id="btn-filter-eco"
+          onclick="toggleEthicalFilter('eco')"
+          class="px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-sm border-2 bg-white text-slate-800 border-slate-200 hover:border-emerald-500"
+        >
+          🌿 친환경
+        </button>
+      </div>
+
+      <!-- 필터 ON/OFF 상태 안내 문구 -->
+      <div id="filterStatusBox" class="rounded-2xl px-4 py-3.5 bg-white/90 border border-blue-200 text-sm sm:text-base font-bold text-slate-700">
+        현재 필터 OFF — 겉보기엔 일반 제품과 착한 제품이 똑같아 보입니다. 필터를 켜서 숨겨진 착한 제품을 찾아보세요!
+      </div>
+    </section>
+
+    <!-- 4. 카테고리 탭 & 상품 수 안내 -->
+    <section id="productListSection" class="scroll-mt-24 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+      <div class="flex flex-wrap gap-2">
+        <button
+          id="cat-all"
+          onclick="setCategory('all')"
+          class="px-5 py-2.5 rounded-2xl text-base sm:text-lg font-extrabold transition bg-slate-900 text-white"
+        >
+          전체 (24)
+        </button>
+        <button
+          id="cat-cosmetics"
+          onclick="setCategory('cosmetics')"
+          class="px-5 py-2.5 rounded-2xl text-base sm:text-lg font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
+        >
+          💄 화장품 (12)
+        </button>
+        <button
+          id="cat-snacks"
+          onclick="setCategory('snacks')"
+          class="px-5 py-2.5 rounded-2xl text-base sm:text-lg font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
+        >
+          🍫 스낵 (12)
+        </button>
+      </div>
+      <p id="totalShownText" class="text-base font-bold text-slate-500">총 24개 상품 중 1~12번 표시</p>
+    </section>
+
+    <!-- 5. 상품 그리드 (페이지당 12개) -->
+    <section class="space-y-8">
+      <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- JS로 상품 카드 렌더링 -->
+      </div>
+
+      <!-- 조건에 맞는 상품이 없을 때 -->
+      <div id="emptyState" class="hidden bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-4">
+        <p class="text-4xl">🔍</p>
+        <p class="text-lg font-extrabold text-slate-800">선택한 조건에 해당하는 상품이 없어요.</p>
+        <button
+          onclick="resetAllFilters()"
+          class="px-6 py-3 rounded-full bg-[#0074E9] text-white text-base font-extrabold hover:bg-blue-700 transition"
+        >
+          전체 상품 보기
+        </button>
+      </div>
+
+      <!-- 6. 페이지네이션 컨트롤 (12개 초과 시 표시) -->
+      <nav id="paginationControls" class="flex items-center justify-center gap-2 sm:gap-3 pt-2" aria-label="상품 페이지 이동">
+        <!-- JS로 렌더링 -->
+      </nav>
+    </section>
+
+  </main>
+
+  <!-- 7. 하단 고정 결제 바 (윤리 포인트 스포일러 없음) -->
+  <div id="bottomCheckoutBar" class="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+      <div class="min-w-0">
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span id="bottomItemCount" class="text-sm sm:text-base font-bold text-slate-500">선택 0개</span>
+          <span id="bottomTotalPrice" class="text-xl sm:text-2xl font-black text-slate-900">0원</span>
+          <span class="text-sm sm:text-base font-semibold text-slate-400">/ 15,000원</span>
+        </div>
+        <p id="budgetWarningText" class="hidden text-sm sm:text-base font-extrabold text-red-600 mt-0.5">
+          ⚠️ 예산 15,000원을 초과했어요!
+        </p>
+      </div>
+
+      <button
+        onclick="openCartModal()"
+        class="px-7 sm:px-9 py-3.5 rounded-2xl bg-[#0074E9] hover:bg-blue-700 active:scale-[0.98] text-white text-lg font-black shadow-md transition shrink-0"
+      >
+        결제하기
+      </button>
+    </div>
+  </div>
+
+  <!-- 8. 장바구니 확인 & 수량 조절 모달 -->
+  <div id="cartModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-6 py-5 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-xl sm:text-2xl font-black text-slate-900">🛒 장바구니 확인</h3>
+        <button onclick="closeCartModal()" class="text-slate-400 hover:text-slate-700 text-2xl font-bold px-2" aria-label="닫기">✕</button>
+      </div>
+
+      <div id="cartModalBody" class="p-6 space-y-4 overflow-y-auto flex-1">
+        <!-- JS 렌더링 -->
+      </div>
+
+      <div class="p-5 border-t border-slate-200 bg-slate-50 space-y-3">
+        <div class="flex items-center justify-between text-base sm:text-lg">
+          <span class="font-bold text-slate-600">총 주문 금액</span>
+          <span id="cartModalTotal" class="text-2xl font-black text-slate-900">0원</span>
+        </div>
+        <p id="cartModalBudgetMsg" class="hidden text-sm sm:text-base font-extrabold text-red-600 text-right">
+          ⚠️ 예산 15,000원 이하로 수량을 조절해 주세요.
+        </p>
+        <button
+          id="btnGoToPayment"
+          onclick="proceedToCardPayment()"
+          class="w-full py-4 rounded-2xl bg-[#0074E9] hover:bg-blue-700 text-white text-lg sm:text-xl font-black shadow-md transition"
+        >
+          카드 결제 진행하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. 현실적인 신용카드 결제 모달 -->
+  <div id="paymentModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <!-- 모달 헤더 -->
+      <div class="px-6 py-5 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-xl sm:text-2xl font-black text-slate-900">💳 신용카드 결제</h3>
+        <button onclick="closePaymentModal()" class="text-slate-400 hover:text-slate-700 text-2xl font-bold px-2" aria-label="닫기">✕</button>
+      </div>
+
+      <!-- 결제 입력 화면 -->
+      <div id="paymentFormBody" class="p-6 space-y-6 overflow-y-auto">
+        <!-- 결제 금액 요약 -->
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex items-center justify-between">
+          <div>
+            <p class="text-sm font-bold text-slate-500">최종 결제 금액</p>
+            <p id="paymentSummaryDesc" class="text-base font-extrabold text-slate-800 mt-0.5">상품 0개</p>
+          </div>
+          <span id="paymentTotalAmount" class="text-2xl sm:text-3xl font-black text-[#0074E9]">0원</span>
+        </div>
+
+        <!-- 결제 카드 선택 -->
+        <div class="space-y-3">
+          <h4 class="text-base font-extrabold text-slate-800">결제 수단 선택</h4>
+
+          <!-- 카드 1: DW Pay 신용카드 -->
+          <button
+            type="button"
+            id="card-option-1"
+            onclick="selectCard(1)"
+            class="w-full text-left p-4 rounded-2xl border-2 transition flex items-center gap-4 card-selected"
+          >
+            <div class="w-16 h-11 rounded-xl bg-gradient-to-br from-[#0074E9] to-blue-800 text-white p-2 flex flex-col justify-between shrink-0 shadow-sm">
+              <span class="text-[9px] font-black tracking-wider">DW PAY</span>
+              <span class="w-3.5 h-2.5 bg-amber-300 rounded-xs"></span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-base sm:text-lg font-extrabold text-slate-900">DW Pay 신용카드</p>
+              <p class="text-sm font-medium text-slate-500">1234-****-****-5678</p>
+            </div>
+            <span id="card-check-1" class="text-xl text-[#0074E9] font-black">✓</span>
+          </button>
+
+          <!-- 카드 2: DW 학생 체크카드 -->
+          <button
+            type="button"
+            id="card-option-2"
+            onclick="selectCard(2)"
+            class="w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-slate-300 transition flex items-center gap-4"
+          >
+            <div class="w-16 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white p-2 flex flex-col justify-between shrink-0 shadow-sm">
+              <span class="text-[9px] font-black tracking-wider">CHECK</span>
+              <span class="w-3.5 h-2.5 bg-amber-200 rounded-xs"></span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-base sm:text-lg font-extrabold text-slate-900">DW 학생 체크카드</p>
+              <p class="text-sm font-medium text-slate-500">9876-****-****-4321</p>
+            </div>
+            <span id="card-check-2" class="text-xl text-transparent font-black">✓</span>
+          </button>
+
+          <!-- 할부 선택 -->
+          <div class="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 border border-slate-200">
+            <label for="installmentSelect" class="text-base font-bold text-slate-600">할부 선택</label>
+            <select id="installmentSelect" class="bg-transparent text-base font-extrabold text-slate-900 focus:outline-none">
+              <option value="일시불">일시불</option>
+              <option value="2개월 무이자">2개월 무이자</option>
+              <option value="3개월 무이자">3개월 무이자</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 카드 승인 로딩 화면 (1.2초) -->
+      <div id="paymentProcessingBody" class="hidden p-12 text-center space-y-5">
+        <div class="w-14 h-14 border-4 border-blue-100 border-t-[#0074E9] rounded-full mx-auto spinner"></div>
+        <p class="text-xl font-black text-slate-900">카드 승인 요청 중...</p>
+        <p class="text-base text-slate-500">안전하게 결제를 승인하고 있습니다.</p>
+      </div>
+
+      <!-- 모달 하단 결제 버튼 -->
+      <div id="paymentFooter" class="p-5 border-t border-slate-200 bg-slate-50">
+        <button
+          id="btnConfirmPay"
+          onclick="processCardPayment()"
+          class="w-full py-4 rounded-2xl bg-[#0074E9] hover:bg-blue-700 active:scale-[0.99] text-white text-lg sm:text-xl font-black shadow-md transition"
+        >
+          카드 결제 승인하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10. 결제 완료 & 윤리적 소비 축하 결과 모달 -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+
+      <!-- 결과 상단 배너 -->
+      <div id="resultBanner" class="celebration-banner px-6 py-7 text-white text-center space-y-2">
+        <span id="resultBadge" class="inline-block bg-white/25 backdrop-blur-xs border border-white/40 text-white text-sm font-black px-4 py-1 rounded-full">
+          🏅 윤리적 소비자 인증
+        </span>
+        <h3 id="resultTitle" class="text-2xl sm:text-3xl font-black tracking-tight">
+          🎉 윤리적 소비 실천 완료!
+        </h3>
+        <p id="resultSubtitle" class="text-base font-bold text-emerald-50">
+          착한 소비로 더 나은 가치를 선택하셨어요!
+        </p>
+      </div>
+
+      <!-- 결과 본문 -->
+      <div class="p-6 space-y-5 overflow-y-auto">
+        <!-- 윤리 소비 포인트 적립 박스 -->
+        <div id="resultPointsBox" class="rounded-2xl p-5 text-center border-2 border-emerald-300 bg-emerald-50">
+          <p class="text-base font-extrabold text-emerald-800">🌱 윤리 소비 포인트 적립</p>
+          <p id="resultPointsText" class="text-2xl sm:text-3xl font-black text-emerald-600 mt-1.5">
+            +0 P 윤리 소비 포인트 적립!
+          </p>
+        </div>
+
+        <!-- 나의 착한 소비 리포트 (또는 일반 소비 안내) -->
+        <div id="resultReportContainer" class="space-y-3">
+          <!-- JS 렌더링 -->
+        </div>
+
+        <!-- 총 결제 금액 -->
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 flex items-center justify-between text-base">
+          <span class="font-bold text-slate-600">총 결제 금액</span>
+          <span id="resultPaidAmount" class="text-lg font-black text-slate-900">0원</span>
+        </div>
+
+        <!-- 설문조사 복귀 안내 -->
+        <div class="bg-blue-50 border-2 border-[#0074E9]/30 rounded-2xl p-4 text-center">
+          <p class="text-base font-black text-[#0074E9] leading-snug">
+            📋 체험을 마치셨다면 설문조사 화면으로 돌아가 응답을 완료해 주세요!
+          </p>
+        </div>
+      </div>
+
+      <!-- 하단 버튼 -->
+      <div id="resultFooter" class="p-5 border-t border-slate-200 bg-slate-50">
+        <!-- JS 렌더링 -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 상수 및 24종 상품 데이터
+    // - 총 24개: 일반 제품 16개 + 착한 제품 8개
+    // - 화장품 12개 (일반 8, 착한 4) / 스낵 12개 (일반 8, 착한 4)
+    // - 1페이지(1~12번), 2페이지(13~24번)에 자연스럽게 혼합 배치
+    // - 필터 OFF 시 24개 모두 겉보기에 완전히 동일함
+    // ==========================================
+    const BUDGET_LIMIT = 15000;
+    const ITEMS_PER_PAGE = 12;
+
+    const ETHICAL_TAGS = {
+      cruelty_free: {
+        label: '🐰 동물실험 안 함',
+        impact: '동물실험 반대 · 대체기술 지지',
+        badgeStyle: 'bg-emerald-100 text-emerald-900 border-emerald-300'
+      },
+      fair_trade: {
+        label: '🤝 공정무역',
+        impact: '공정무역 생산자 지지',
+        badgeStyle: 'bg-amber-100 text-amber-900 border-amber-300'
+      },
+      eco: {
+        label: '🌿 친환경',
+        impact: '친환경 · 탄소 저감 실천',
+        badgeStyle: 'bg-teal-100 text-teal-900 border-teal-300'
+      }
+    };
+
+    const CATEGORY_LABELS = {
+      cosmetics: '화장품',
+      snacks: '스낵'
+    };
+
+    const PRODUCTS = [
+      // === 1페이지 (1~12번: 화장품 6 [일반4·착한2], 스낵 6 [일반4·착한2]) ===
+      { id: 1, category: 'cosmetics', name: '모이스처 립밤', price: 3500, ethical: [], points: 0, reason: '', emoji: '💄' },
+      { id: 2, category: 'snacks', name: '바삭 감자칩', price: 2000, ethical: [], points: 0, reason: '', emoji: '🥔' },
+      { id: 3, category: 'cosmetics', name: '데일리 핸드크림', price: 4800, ethical: ['cruelty_free'], points: 480, reason: '세포 대체실험 검증 완료', emoji: '🧴' },
+      { id: 4, category: 'snacks', name: '다크 초콜릿 바', price: 3200, ethical: ['fair_trade'], points: 320, reason: '공정무역 카카오 100%', emoji: '🍫' },
+      { id: 5, category: 'cosmetics', name: '워터 수분크림', price: 5200, ethical: [], points: 0, reason: '', emoji: '💧' },
+      { id: 6, category: 'snacks', name: '버터 쿠키', price: 2400, ethical: [], points: 0, reason: '', emoji: '🍪' },
+      { id: 7, category: 'cosmetics', name: '퓨어 클렌징폼', price: 6200, ethical: ['cruelty_free', 'eco'], points: 620, reason: '비동물실험 인증 · 재활용 친환경 패키지', emoji: '🫧' },
+      { id: 8, category: 'snacks', name: '고소 현미칩', price: 2900, ethical: ['eco'], points: 290, reason: '저탄소 친환경 농산물 · 종이 포장', emoji: '🌾' },
+      { id: 9, category: 'cosmetics', name: '소프트 선크림', price: 5400, ethical: [], points: 0, reason: '', emoji: '☀️' },
+      { id: 10, category: 'snacks', name: '아몬드 초코볼', price: 2200, ethical: [], points: 0, reason: '', emoji: '🥜' },
+      { id: 11, category: 'cosmetics', name: '버블 바디워시', price: 4900, ethical: [], points: 0, reason: '', emoji: '🛁' },
+      { id: 12, category: 'snacks', name: '달콤 캐러멜 팝콘', price: 1800, ethical: [], points: 0, reason: '', emoji: '🍿' },
+
+      // === 2페이지 (13~24번: 화장품 6 [일반4·착한2], 스낵 6 [일반4·착한2]) ===
+      { id: 13, category: 'cosmetics', name: '시카 진정 토너', price: 6400, ethical: ['cruelty_free', 'eco'], points: 640, reason: '비동물실험 인증 · 친환경 유리 용기', emoji: '🧪' },
+      { id: 14, category: 'snacks', name: '콘칩 오리지널', price: 1900, ethical: [], points: 0, reason: '', emoji: '🌽' },
+      { id: 15, category: 'cosmetics', name: '마일드 샴푸', price: 5500, ethical: [], points: 0, reason: '', emoji: '🧴' },
+      { id: 16, category: 'snacks', name: '코코아 비스킷', price: 3400, ethical: ['fair_trade'], points: 340, reason: '공정무역 코코아 · 윤리적 원료 조달', emoji: '🍫' },
+      { id: 17, category: 'cosmetics', name: '글로우 틴트밤', price: 4200, ethical: [], points: 0, reason: '', emoji: '💋' },
+      { id: 18, category: 'snacks', name: '치즈 크래커', price: 2100, ethical: [], points: 0, reason: '', emoji: '🧀' },
+      { id: 19, category: 'cosmetics', name: '산뜻 미스트', price: 5800, ethical: ['cruelty_free'], points: 580, reason: '세포 대체실험 검증 완료', emoji: '💦' },
+      { id: 20, category: 'snacks', name: '밀크 웨이퍼', price: 1700, ethical: [], points: 0, reason: '', emoji: '🧇' },
+      { id: 21, category: 'cosmetics', name: '영양 네일크림', price: 3800, ethical: [], points: 0, reason: '', emoji: '💅' },
+      { id: 22, category: 'snacks', name: '허니 오트 쿠키', price: 3500, ethical: ['fair_trade', 'eco'], points: 350, reason: '공정무역 원당 · 친환경 인증 패키지', emoji: '🍯' },
+      { id: 23, category: 'cosmetics', name: '데일리 로션', price: 4900, ethical: [], points: 0, reason: '', emoji: '🧴' },
+      { id: 24, category: 'snacks', name: '견과류 에너지바', price: 2300, ethical: [], points: 0, reason: '', emoji: '⚡' }
+    ];
+
+    // 상태 변수
+    let activeEthicalFilters = new Set();
+    let activeCategory = 'all';
+    let searchQuery = '';
+    let currentPage = 1;
+    let cart = {}; // { productId: quantity }
+    let selectedCardId = 1;
+    let toastTimer = null;
+
+    // ==========================================
+    // 2. 유틸리티
+    // ==========================================
+    function formatWon(amount) {
+      return amount.toLocaleString('ko-KR') + '원';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 2300);
+    }
+
+    // ==========================================
+    // 3. 필터, 카테고리, 검색, 페이지네이션 제어
+    // ==========================================
+    function toggleEthicalFilter(tag) {
+      if (activeEthicalFilters.has(tag)) {
+        activeEthicalFilters.delete(tag);
+      } else {
+        activeEthicalFilters.add(tag);
+      }
+      currentPage = 1;
+      updateFilterUI();
+      renderProducts();
+    }
+
+    function clearEthicalFilters() {
+      activeEthicalFilters.clear();
+      currentPage = 1;
+      updateFilterUI();
+      renderProducts();
+    }
+
+    function setCategory(cat) {
+      activeCategory = cat;
+      currentPage = 1;
+      updateCategoryButtons();
+      renderProducts();
+    }
+
+    function handleSearchInput(val) {
+      searchQuery = val.trim();
+      currentPage = 1;
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (searchQuery.length > 0) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+      renderProducts();
+    }
+
+    function clearSearch() {
+      searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      currentPage = 1;
+      renderProducts();
+    }
+
+    function resetAllFilters() {
+      activeEthicalFilters.clear();
+      activeCategory = 'all';
+      searchQuery = '';
+      currentPage = 1;
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      updateFilterUI();
+      updateCategoryButtons();
+      renderProducts();
+    }
+
+    function goToPage(page) {
+      currentPage = page;
+      renderProducts();
+      const target = document.getElementById('productListSection');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function updateFilterUI() {
+      const isFilterOn = activeEthicalFilters.size > 0;
+      const allBtn = document.getElementById('btn-filter-all');
+      const statusBox = document.getElementById('filterStatusBox');
+
+      if (isFilterOn) {
+        allBtn.className = 'px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-sm border-2 bg-white text-slate-700 border-slate-200 hover:bg-slate-100';
+        statusBox.className = 'rounded-2xl px-4 py-3.5 bg-emerald-600 text-white text-sm sm:text-base font-extrabold shadow-sm';
+        statusBox.textContent = '✨ 필터 ON — 숨겨진 착한 제품들의 윤리 인증과 적립 포인트가 공개되었습니다!';
+      } else {
+        allBtn.className = 'px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-md border-2 bg-slate-900 text-white border-slate-900';
+        statusBox.className = 'rounded-2xl px-4 py-3.5 bg-white/90 border border-blue-200 text-sm sm:text-base font-bold text-slate-700';
+        statusBox.textContent = '현재 필터 OFF — 겉보기엔 일반 제품과 착한 제품이 똑같아 보입니다. 필터를 켜서 숨겨진 착한 제품을 찾아보세요!';
+      }
+
+      ['cruelty_free', 'fair_trade', 'eco'].forEach((tag) => {
+        const btn = document.getElementById(`btn-filter-${tag}`);
+        if (activeEthicalFilters.has(tag)) {
+          btn.className = 'px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-md border-2 bg-emerald-600 text-white border-emerald-600';
+        } else {
+          btn.className = 'px-5 py-3.5 rounded-2xl text-base sm:text-lg font-extrabold transition shadow-sm border-2 bg-white text-slate-800 border-slate-200 hover:border-emerald-500';
+        }
+      });
+    }
+
+    function updateCategoryButtons() {
+      ['all', 'cosmetics', 'snacks'].forEach((cat) => {
+        const btn = document.getElementById(`cat-${cat}`);
+        if (activeCategory === cat) {
+          btn.className = 'px-5 py-2.5 rounded-2xl text-base sm:text-lg font-extrabold transition bg-slate-900 text-white';
+        } else {
+          btn.className = 'px-5 py-2.5 rounded-2xl text-base sm:text-lg font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-100';
+        }
+      });
+    }
+
+    // ==========================================
+    // 4. 상품 카드 & 페이지네이션 렌더링
+    // (핵심: 필터 OFF 시 윤리 정보 100% 숨김)
+    // ==========================================
+    function renderProducts() {
+      const grid = document.getElementById('productGrid');
+      const emptyState = document.getElementById('emptyState');
+      const totalShown = document.getElementById('totalShownText');
+      const paginationEl = document.getElementById('paginationControls');
+
+      const isFilterOn = activeEthicalFilters.size > 0;
+
+      // 필터링 적용
+      const filtered = PRODUCTS.filter((p) => {
+        const matchCat = activeCategory === 'all' || p.category === activeCategory;
+        const matchSearch = searchQuery === '' || p.name.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchTags = [...activeEthicalFilters].every((t) => p.ethical.includes(t));
+        return matchCat && matchSearch && matchTags;
+      });
+
+      const totalCount = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(totalCount / ITEMS_PER_PAGE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      if (totalCount === 0) {
+        totalShown.textContent = '표시할 상품 0개';
+        grid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        paginationEl.innerHTML = '';
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
+      const endIdx = Math.min(startIdx + ITEMS_PER_PAGE, totalCount);
+      const pageItems = filtered.slice(startIdx, endIdx);
+
+      totalShown.textContent = `총 ${totalCount}개 상품 중 ${startIdx + 1}~${endIdx}번 표시`;
+
+      // 카드 렌더링
+      grid.innerHTML = pageItems.map((p) => {
+        const qty = cart[p.id] || 0;
+        // 오직 윤리 필터가 1개 이상 ON일 때만 착한 제품 정체 공개
+        const showEthicalIdentity = isFilterOn && p.ethical.length > 0;
+
+        const cardBorderClass = showEthicalIdentity
+          ? 'border-2 border-emerald-500 shadow-md ethical-revealed'
+          : 'border border-slate-200 shadow-sm hover:shadow-md';
+
+        const thumbBgClass = showEthicalIdentity ? 'bg-emerald-50' : 'bg-slate-100';
+
+        const revealedInfoHtml = showEthicalIdentity
+          ? `
+            <div class="space-y-2.5 pt-1">
+              <div class="flex flex-wrap gap-1.5">
+                ${p.ethical.map((t) => `
+                  <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs sm:text-sm font-extrabold border ${ETHICAL_TAGS[t].badgeStyle}">
+                    ${ETHICAL_TAGS[t].label}
+                  </span>
+                `).join('')}
+              </div>
+              <p class="text-sm font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 leading-snug">
+                ✓ ${p.reason}
+              </p>
+              <p class="text-sm sm:text-base font-black text-emerald-600">
+                ✨ +${p.points.toLocaleString()} P 윤리 포인트
+              </p>
+            </div>
+          `
+          : '';
+
+        const actionHtml = qty === 0
+          ? `<button
+               onclick="addToCart(${p.id})"
+               class="w-full py-3.5 rounded-2xl bg-[#0074E9] hover:bg-blue-700 active:scale-[0.98] text-white text-lg font-extrabold transition"
+             >
+               담기
+             </button>`
+          : `<div class="w-full flex items-center justify-between bg-blue-50 border-2 border-[#0074E9] rounded-2xl overflow-hidden">
+               <button onclick="updateQty(${p.id}, -1)" class="w-14 h-12 text-2xl font-black text-[#0074E9] hover:bg-blue-100 transition" aria-label="수량 감소">−</button>
+               <span class="text-base sm:text-lg font-black text-[#0074E9]">담김 (${qty})</span>
+               <button onclick="updateQty(${p.id}, 1)" class="w-14 h-12 text-2xl font-black text-[#0074E9] hover:bg-blue-100 transition" aria-label="수량 증가">+</button>
+             </div>`;
+
+        return `
+          <article class="bg-white rounded-3xl ${cardBorderClass} transition overflow-hidden flex flex-col">
+            <div class="${thumbBgClass} h-36 flex items-center justify-center relative">
+              <span class="text-6xl select-none">${p.emoji}</span>
+              ${showEthicalIdentity ? '<span class="absolute top-3 left-3 bg-emerald-600 text-white text-xs sm:text-sm font-black px-3 py-1 rounded-full shadow-xs">윤리 인증 공개</span>' : ''}
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-1.5">
+                <p class="text-xs sm:text-sm font-bold text-slate-400">${CATEGORY_LABELS[p.category]}</p>
+                <h3 class="text-lg sm:text-[19px] font-extrabold text-slate-900 leading-snug">
+                  ${p.name}
+                </h3>
+                <p class="text-xl sm:text-2xl font-black text-slate-900 pt-0.5">
+                  ${formatWon(p.price)}
+                </p>
+                ${revealedInfoHtml}
+              </div>
+
+              <div class="pt-1">
+                ${actionHtml}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      // 페이지네이션 렌더링 (결과가 12개 초과일 때만 표시)
+      if (totalPages > 1) {
+        let pagesHtml = `
+          <button
+            onclick="goToPage(${Math.max(1, currentPage - 1)})"
+            ${currentPage === 1 ? 'disabled' : ''}
+            class="px-4 sm:px-5 py-3 rounded-2xl text-base font-extrabold border-2 transition ${
+              currentPage === 1
+                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                : 'bg-white text-slate-800 border-slate-200 hover:border-[#0074E9] hover:text-[#0074E9]'
+            }"
+          >
+            이전
+          </button>
+        `;
+
+        for (let i = 1; i <= totalPages; i++) {
+          const isActive = i === currentPage;
+          pagesHtml += `
+            <button
+              onclick="goToPage(${i})"
+              class="w-12 h-12 rounded-2xl text-lg font-black border-2 transition ${
+                isActive
+                  ? 'bg-[#0074E9] text-white border-[#0074E9] shadow-md'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-[#0074E9] hover:text-[#0074E9]'
+              }"
+            >
+              ${i}
+            </button>
+          `;
+        }
+
+        pagesHtml += `
+          <button
+            onclick="goToPage(${Math.min(totalPages, currentPage + 1)})"
+            ${currentPage === totalPages ? 'disabled' : ''}
+            class="px-4 sm:px-5 py-3 rounded-2xl text-base font-extrabold border-2 transition ${
+              currentPage === totalPages
+                ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                : 'bg-white text-slate-800 border-slate-200 hover:border-[#0074E9] hover:text-[#0074E9]'
+            }"
+          >
+            다음
+          </button>
+        `;
+
+        paginationEl.innerHTML = pagesHtml;
+      } else {
+        paginationEl.innerHTML = '';
+      }
+    }
+
+    // ==========================================
+    // 5. 장바구니 & 예산 관리
+    // ==========================================
+    function addToCart(id) {
+      cart[id] = (cart[id] || 0) + 1;
+      updateBudgetAndCartUI();
+      renderProducts();
+    }
+
+    function updateQty(id, delta) {
+      const next = (cart[id] || 0) + delta;
+      if (next <= 0) {
+        delete cart[id];
+      } else {
+        cart[id] = next;
+      }
+      updateBudgetAndCartUI();
+      renderProducts();
+      // 장바구니 모달이 열려 있다면 함께 갱신
+      if (!document.getElementById('cartModal').classList.contains('hidden')) {
+        renderCartModalContent();
+      }
+    }
+
+    function getCartSummary() {
+      let totalCount = 0;
+      let totalPrice = 0;
+      let totalPoints = 0;
+      let ethicalCount = 0;
+      const items = [];
+      const ethicalItems = [];
+
+      Object.entries(cart).forEach(([idStr, qty]) => {
+        const p = PRODUCTS.find((item) => item.id === Number(idStr));
+        if (!p) return;
+        totalCount += qty;
+        totalPrice += p.price * qty;
+        totalPoints += p.points * qty;
+        items.push({ ...p, qty });
+        if (p.ethical.length > 0) {
+          ethicalCount += qty;
+          ethicalItems.push({ ...p, qty });
+        }
+      });
+
+      return { totalCount, totalPrice, totalPoints, ethicalCount, items, ethicalItems };
+    }
+
+    function updateBudgetAndCartUI() {
+      const { totalCount, totalPrice } = getCartSummary();
+      const remaining = BUDGET_LIMIT - totalPrice;
+      const isOver = remaining < 0;
+
+      document.getElementById('headerCartCount').textContent = totalCount;
+
+      // 상단 미션 바
+      const remEl = document.getElementById('remainingBudget');
+      const barEl = document.getElementById('budgetBar');
+      const missionWarn = document.getElementById('missionWarning');
+
+      remEl.textContent = isOver ? `${formatWon(Math.abs(remaining))} 초과` : formatWon(remaining);
+      remEl.className = isOver
+        ? 'text-xl sm:text-2xl font-black text-red-600'
+        : 'text-xl sm:text-2xl font-black text-[#0074E9]';
+
+      const pct = Math.min((totalPrice / BUDGET_LIMIT) * 100, 100);
+      barEl.style.width = `${pct}%`;
+      barEl.className = isOver
+        ? 'bg-red-600 h-3.5 rounded-full transition-all duration-300'
+        : 'bg-[#0074E9] h-3.5 rounded-full transition-all duration-300';
+
+      if (isOver) {
+        missionWarn.classList.remove('hidden');
+      } else {
+        missionWarn.classList.add('hidden');
+      }
+
+      // 하단 고정 바
+      document.getElementById('bottomItemCount').textContent = `선택 ${totalCount}개`;
+      const priceEl = document.getElementById('bottomTotalPrice');
+      const warnEl = document.getElementById('budgetWarningText');
+      priceEl.textContent = formatWon(totalPrice);
+      priceEl.className = isOver
+        ? 'text-xl sm:text-2xl font-black text-red-600'
+        : 'text-xl sm:text-2xl font-black text-slate-900';
+
+      if (isOver) {
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
+      }
+    }
+
+    // ==========================================
+    // 6. 장바구니 확인 모달 (윤리 포인트 스포일러 없음)
+    // ==========================================
+    function openCartModal() {
+      const { totalCount } = getCartSummary();
+      if (totalCount === 0) {
+        showToast('장바구니가 비어 있어요. 먼저 상품을 담아주세요!');
+        return;
+      }
+      renderCartModalContent();
+      document.getElementById('cartModal').classList.remove('hidden');
+    }
+
+    function closeCartModal() {
+      document.getElementById('cartModal').classList.add('hidden');
+    }
+
+    function renderCartModalContent() {
+      const { totalCount, totalPrice, items } = getCartSummary();
+      const body = document.getElementById('cartModalBody');
+      const totalEl = document.getElementById('cartModalTotal');
+      const budgetMsg = document.getElementById('cartModalBudgetMsg');
+      const payBtn = document.getElementById('btnGoToPayment');
+
+      if (totalCount === 0) {
+        body.innerHTML = `<p class="text-center text-slate-500 font-bold py-8">장바구니에 담긴 상품이 없습니다.</p>`;
+      } else {
+        body.innerHTML = items.map((item) => `
+          <div class="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl p-4 border border-slate-200">
+            <div class="min-w-0 flex-1">
+              <p class="text-base sm:text-lg font-extrabold text-slate-900 truncate">${item.emoji} ${item.name}</p>
+              <p class="text-sm sm:text-base font-bold text-slate-600 mt-0.5">${formatWon(item.price * item.qty)}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="updateQty(${item.id}, -1)" class="w-9 h-9 rounded-xl bg-white border border-slate-300 text-lg font-black text-slate-700 hover:bg-slate-100">−</button>
+              <span class="w-7 text-center text-base font-black text-slate-900">${item.qty}</span>
+              <button onclick="updateQty(${item.id}, 1)" class="w-9 h-9 rounded-xl bg-white border border-slate-300 text-lg font-black text-slate-700 hover:bg-slate-100">+</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const isOver = totalPrice > BUDGET_LIMIT;
+      totalEl.textContent = formatWon(totalPrice);
+      totalEl.className = isOver
+        ? 'text-2xl font-black text-red-600'
+        : 'text-2xl font-black text-[#0074E9]';
+
+      if (isOver) {
+        budgetMsg.classList.remove('hidden');
+        payBtn.disabled = true;
+        payBtn.className = 'w-full py-4 rounded-2xl bg-slate-300 text-slate-500 text-lg sm:text-xl font-black cursor-not-allowed';
+      } else if (totalCount === 0) {
+        budgetMsg.classList.add('hidden');
+        payBtn.disabled = true;
+        payBtn.className = 'w-full py-4 rounded-2xl bg-slate-300 text-slate-500 text-lg sm:text-xl font-black cursor-not-allowed';
+      } else {
+        budgetMsg.classList.add('hidden');
+        payBtn.disabled = false;
+        payBtn.className = 'w-full py-4 rounded-2xl bg-[#0074E9] hover:bg-blue-700 text-white text-lg sm:text-xl font-black shadow-md transition';
+      }
+    }
+
+    function proceedToCardPayment() {
+      const { totalCount, totalPrice } = getCartSummary();
+      if (totalCount === 0 || totalPrice > BUDGET_LIMIT) return;
+
+      closeCartModal();
+      document.getElementById('paymentSummaryDesc').textContent = `총 ${totalCount}개 상품`;
+      document.getElementById('paymentTotalAmount').textContent = formatWon(totalPrice);
+      document.getElementById('btnConfirmPay').textContent = `${formatWon(totalPrice)} 카드 결제 승인하기`;
+
+      document.getElementById('paymentFormBody').classList.remove('hidden');
+      document.getElementById('paymentFooter').classList.remove('hidden');
+      document.getElementById('paymentProcessingBody').classList.add('hidden');
+      document.getElementById('paymentModal').classList.remove('hidden');
+    }
+
+    // ==========================================
+    // 7. 신용카드 결제 모달
+    // ==========================================
+    function closePaymentModal() {
+      document.getElementById('paymentModal').classList.add('hidden');
+    }
+
+    function selectCard(cardId) {
+      selectedCardId = cardId;
+      [1, 2].forEach((id) => {
+        const opt = document.getElementById(`card-option-${id}`);
+        const chk = document.getElementById(`card-check-${id}`);
+        if (id === cardId) {
+          opt.classList.add('card-selected');
+          opt.classList.remove('border-slate-200');
+          chk.classList.remove('text-transparent');
+          chk.classList.add('text-[#0074E9]');
+        } else {
+          opt.classList.remove('card-selected');
+          opt.classList.add('border-slate-200');
+          chk.classList.add('text-transparent');
+          chk.classList.remove('text-[#0074E9]');
+        }
+      });
+    }
+
+    function processCardPayment() {
+      document.getElementById('paymentFormBody').classList.add('hidden');
+      document.getElementById('paymentFooter').classList.add('hidden');
+      document.getElementById('paymentProcessingBody').classList.remove('hidden');
+
+      setTimeout(() => {
+        closePaymentModal();
+        showResultModal();
+      }, 1200);
+    }
+
+    // ==========================================
+    // 8. 결제 완료 & 윤리적 소비 축하 결과 모달
+    // ==========================================
+    function showResultModal() {
+      const { totalCount, totalPrice, totalPoints, ethicalCount, ethicalItems } = getCartSummary();
+      const ratio = Math.round((ethicalCount / totalCount) * 100);
+
+      const banner = document.getElementById('resultBanner');
+      const badge = document.getElementById('resultBadge');
+      const title = document.getElementById('resultTitle');
+      const subtitle = document.getElementById('resultSubtitle');
+      const pointsBox = document.getElementById('resultPointsBox');
+      const pointsText = document.getElementById('resultPointsText');
+      const reportContainer = document.getElementById('resultReportContainer');
+      const footer = document.getElementById('resultFooter');
+
+      document.getElementById('resultPaidAmount').textContent = formatWon(totalPrice);
+
+      if (ethicalCount > 0) {
+        // 윤리적 상품 1개 이상 구매: 폭죽 + 축하 리포트
+        banner.className = 'celebration-banner px-6 py-7 text-white text-center space-y-2';
+        badge.classList.remove('hidden');
+        badge.textContent = '🏅 윤리적 소비자 인증';
+        title.textContent = '🎉 윤리적 소비 실천 완료!';
+        subtitle.textContent = `구매한 상품 중 ${ratio}%가 착한 제품이었어요!`;
+
+        pointsBox.className = 'rounded-2xl p-5 text-center border-2 border-emerald-300 bg-emerald-50';
+        pointsText.className = 'text-2xl sm:text-3xl font-black text-emerald-600 mt-1.5';
+        pointsText.textContent = `+${totalPoints.toLocaleString()} P 윤리 소비 포인트 적립!`;
+
+        // 실천한 가치 요약
+        const protectedValues = new Set();
+        ethicalItems.forEach((item) => {
+          item.ethical.forEach((t) => protectedValues.add(ETHICAL_TAGS[t].impact));
+        });
+
+        reportContainer.innerHTML = `
+          <div class="space-y-3">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+              <p class="text-sm font-extrabold text-emerald-800 mb-2">✨ 이번 소비로 지킨 가치</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${[...protectedValues].map((v) => `
+                  <span class="px-3 py-1 rounded-full bg-white border border-emerald-300 text-emerald-900 text-xs sm:text-sm font-extrabold">
+                    ✓ ${v}
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+
+            <h4 class="text-base sm:text-lg font-black text-slate-900">📋 구매한 착한 제품 내역</h4>
+            ${ethicalItems.map((item) => `
+              <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-base font-extrabold text-slate-900">${item.emoji} ${item.name} × ${item.qty}</span>
+                  <span class="text-sm font-black text-emerald-700 shrink-0">+${(item.points * item.qty).toLocaleString()} P</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${item.ethical.map((t) => `
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold border ${ETHICAL_TAGS[t].badgeStyle}">
+                      ${ETHICAL_TAGS[t].label}
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        footer.innerHTML = `
+          <button
+            onclick="restartSimulation(false)"
+            class="w-full py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-lg font-black transition"
+          >
+            다시 쇼핑 체험하기
+          </button>
+        `;
+
+        launchConfetti();
+      } else {
+        // 일반 상품만 구매: 정보 비대칭성 체감 안내 + 필터 켜고 다시 쇼핑하기 버튼
+        banner.className = 'bg-slate-800 px-6 py-7 text-white text-center space-y-2';
+        badge.classList.add('hidden');
+        title.textContent = '주문이 완료되었습니다';
+        subtitle.textContent = '이번 장보기에는 착한 제품이 0개 포함되었어요.';
+
+        pointsBox.className = 'rounded-2xl p-5 text-center border-2 border-slate-200 bg-slate-50';
+        pointsText.className = 'text-2xl font-black text-slate-500 mt-1.5';
+        pointsText.textContent = '0 P 적립';
+
+        reportContainer.innerHTML = `
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-base font-bold text-amber-900 leading-relaxed space-y-2">
+            <p>💡 <strong>혹시 착한 제품을 못 찾으셨나요?</strong></p>
+            <p class="font-medium text-amber-900/90">
+              윤리적 소비 필터를 켜지 않으면 착한 제품도 겉보기엔 일반 제품보다 조금 더 비싼 상품처럼만 보입니다.
+              상단의 <strong>‘윤리적 소비 통합 필터’</strong>를 켜고 숨겨진 착한 제품과 포인트를 확인해 보세요!
+            </p>
+          </div>
+        `;
+
+        footer.innerHTML = `
+          <button
+            onclick="restartSimulation(true)"
+            class="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-black shadow-md transition"
+          >
+            ✨ 필터 켜고 다시 쇼핑하기
+          </button>
+        `;
+      }
+
+      document.getElementById('resultModal').classList.remove('hidden');
+    }
+
+    function restartSimulation(turnOnFilter) {
+      cart = {};
+      document.getElementById('resultModal').classList.add('hidden');
+      activeCategory = 'all';
+      searchQuery = '';
+      currentPage = 1;
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+
+      activeEthicalFilters.clear();
+      if (turnOnFilter) {
+        activeEthicalFilters.add('cruelty_free');
+      }
+
+      updateFilterUI();
+      updateCategoryButtons();
+      renderProducts();
+      updateBudgetAndCartUI();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (turnOnFilter) {
+        showToast('🐰 동물실험 안 함 필터가 켜졌어요! 숨겨진 착한 제품을 확인해 보세요.');
+      } else {
+        showToast('장바구니가 초기화되었어요. 다시 체험해 보세요!');
+      }
+    }
+
+    // ==========================================
+    // 9. 컨페티(폭죽) 애니메이션
+    // ==========================================
+    function launchConfetti() {
+      const canvas = document.getElementById('confettiCanvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      canvas.classList.remove('hidden');
+
+      const colors = ['#10B981', '#0074E9', '#F59E0B', '#EC4899', '#34D399'];
+      const particles = Array.from({ length: 85 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 140,
+        size: 7 + Math.random() * 7,
+        speedY: 3.2 + Math.random() * 4.2,
+        speedX: (Math.random() - 0.5) * 4.5,
+        rotation: Math.random() * 360,
+        rotSpeed: (Math.random() - 0.5) * 10,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+
+      let frames = 0;
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach((p) => {
+          p.y += p.speedY;
+          p.x += p.speedX;
+          p.rotation += p.rotSpeed;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rotation * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        });
+
+        frames++;
+        if (frames < 135) {
+          requestAnimationFrame(animate);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          canvas.classList.add('hidden');
+        }
+      }
+      animate();
+    }
+
+    // 초기 실행
+    window.onload = function () {
+      updateFilterUI();
+      updateCategoryButtons();
+      renderProducts();
+      updateBudgetAndCartUI();
+    };
+  </script>
+</body>
+</html>
